@@ -95,6 +95,14 @@ steps = sh.flows.get(flow["id"])["nodes"]
 
 It waits up to two minutes (`timeout=` in seconds to change that). When the AI ends without a flow it raises `SociaHiveError` with `code == "no_flow"`, and the message holds what the AI said.
 
+Steps and connections are named by the step's `id`, its database id: `add_node`, `update_node` and `flows.get` all return it as `id`. Pass it to `update_node` and, as `source_id` and `target_id`, to `add_edge`. A connection always leaves the source step's default output. `update_node` replaces the step's whole `data`, so send back the fields you want to keep:
+
+```python
+step = sh.flows.add_node(flow["id"], type="message", position={"x": 300, "y": 0}, data={"text": "Here is the price list"})
+sh.flows.add_edge(flow["id"], source_id=steps[0]["id"], target_id=step["id"])
+sh.flows.update_node(flow["id"], step["id"], {**step["data"], "text": "Here is our price list"})
+```
+
 `sh.flows.collected_data` pages through the answers a flow's data collection steps gathered:
 
 ```python

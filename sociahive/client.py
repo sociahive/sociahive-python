@@ -283,42 +283,79 @@ class _Flows(_Resource):
     def add_node(
         self, flow_id: str, *,
         type: str,
-        data: dict[str, Any],
-        position: dict[str, float] | None = None,
+        position: dict[str, float],
+        data: dict[str, Any] | None = None,
+        name: str | None = None,
+        id: str | None = None,
     ) -> dict[str, Any]:
-        """Add a step to the flow. Returns the node."""
-        body: dict[str, Any] = {"type": type, "data": data}
-        if position is not None:
-            body["position"] = position
+        """Add a step. ``position`` (``{"x": ..., "y": ...}``) is required.
+
+        Returns the step with ``id`` set to its database id (the API's ``_id``),
+        the one ``update_node`` and ``add_edge`` take. The ``id`` it was created
+        with (yours, or the API's ``node_<time>``) is in ``temp_id``.
+        """
+        body: dict[str, Any] = {"type": type, "position": position}
+        if data is not None:
+            body["data"] = data
+        if name is not None:
+            body["name"] = name
+        if id is not None:
+            body["id"] = id
         # v1 quirk: node and edge writes answer `{"node": ...}` / `{"edge": ...}`; return the object itself.
-        return _unwrap_key(self._client._request_raw("POST", f"/flows/{flow_id}/nodes", json=body), "node")
+        return _step_with_database_id(_unwrap_key(self._client._request_raw("POST", f"/flows/{flow_id}/nodes", json=body), "node"))
 
     def update_node(self, flow_id: str, node_id: str, data: dict[str, Any]) -> dict[str, Any]:
-        """Replace a step's ``data``. Returns the node."""
-        return _unwrap_key(self._client._request_raw(
+        """Replace a step's whole ``data`` with ``data``, its ``name`` included.
+
+        ``node_id`` is the step's ``id`` (its database id). Returns the stored step.
+        """
+        return _step_with_database_id(_unwrap_key(self._client._request_raw(
             "PUT", f"/flows/{flow_id}/nodes/{node_id}",
             json={"data": data},
-        ), "node")
+        ), "node"))
 
     def add_edge(
         self, flow_id: str, *,
-        source: str,
-        target: str,
+        source_id: str | None = None,
+        target_id: str | None = None,
+        label: str | None = None,
+        condition: dict[str, Any] | None = None,
+        id: str | None = None,
+        source: str | None = None,
+        target: str | None = None,
         source_handle: str | None = None,
         target_handle: str | None = None,
         type: str | None = None,
         data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
-        """Connect two steps. Returns the edge."""
-        body: dict[str, Any] = {"source": source, "target": target}
-        if source_handle is not None:
-            body["sourceHandle"] = source_handle
-        if target_handle is not None:
-            body["targetHandle"] = target_handle
-        if type is not None:
-            body["type"] = type
-        if data is not None:
-            body["data"] = data
+        """Connect two steps, named by their ``id`` (database id). Returns the edge.
+
+        The connection leaves the source step's default output. ``source`` and
+        ``target`` are deprecated names for ``source_id`` and ``target_id``.
+        ``source_handle``, ``target_handle``, ``type`` and ``data`` are
+        deprecated: the API does not read them, so they are not sent.
+        """
+        if source is not None or target is not None:
+            warnings.warn(
+                "flows.add_edge(source=..., target=...) is deprecated; use source_id=..., target_id=...",
+                DeprecationWarning, stacklevel=2,
+            )
+        if any(v is not None for v in (source_handle, target_handle, type, data)):
+            warnings.warn(
+                "flows.add_edge: source_handle, target_handle, type and data are not read by the API and are not sent",
+                DeprecationWarning, stacklevel=2,
+            )
+        source_id = source_id if source_id is not None else source
+        target_id = target_id if target_id is not None else target
+        if not source_id or not target_id:
+            raise ValueError("flows.add_edge needs source_id and target_id")
+        body: dict[str, Any] = {"source_id": source_id, "target_id": target_id}
+        if label is not None:
+            body["label"] = label
+        if condition is not None:
+            body["condition"] = condition
+        if id is not None:
+            body["id"] = id
         return _unwrap_key(self._client._request_raw("POST", f"/flows/{flow_id}/edges", json=body), "edge")
 
     def stats(self, flow_id: str) -> dict[str, Any]:
@@ -612,6 +649,22 @@ def _unwrap_key(body: Any, key: str) -> Any:
     if isinstance(body, dict) and isinstance(body.get(key), dict):
         return _normalize_id(body[key])
     return _normalize_id(body)
+
+
+def _step_with_database_id(step: Any) -> Any:
+    """The node routes answer a step whose ``id`` is the one it was created with
+    (or ``node_<time>``), which no route accepts; ``_id`` is its database id.
+    Return ``_id`` as ``id``, as ``flows.get()`` does, and a different
+    created-with id as ``temp_id``, the name the API stores it under.
+    """
+    if not isinstance(step, dict) or not isinstance(step.get("_id"), str):
+        return step
+    out = dict(step)
+    created_with = out.pop("id", None)
+    out["id"] = step["_id"]
+    if isinstance(created_with, str) and created_with != step["_id"] and "temp_id" not in out:
+        out["temp_id"] = created_with
+    return out
 
 
 def _with_pending_flag(flow: Any) -> Any:

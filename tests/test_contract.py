@@ -11,6 +11,7 @@ import hmac
 import json
 import re
 import unittest
+import warnings
 from pathlib import Path
 from typing import Any, Callable
 
@@ -241,38 +242,82 @@ class ContractTest(unittest.TestCase):
         })
         self.assertEqual(out["pagination"]["pages"], 2)
 
-    def test_flows_add_node_returns_the_node(self) -> None:
+    # The node and edge routes answer {"node": ...} / {"edge": ...} and find steps
+    # by their database id (``_id``). POST /flows/{id}/edges reads ``source_id``
+    # and ``target_id``; POST /flows/{id}/nodes requires ``position``.
+    def test_flows_add_node_returns_the_step_with_its_database_id_as_id(self) -> None:
         node = {"_id": ID2, "id": "node_1", "type": "message", "position": {"x": 0, "y": 0}, "data": {"name": "Message Node", "text": "Hi"}}
         sh, calls = make(lambda r: httpx.Response(200, json={"node": node}))
         out = sh.flows.add_node(ID, type="message", data={"text": "Hi"}, position={"x": 0, "y": 0})
         self.assertEqual(calls[0].method, "POST")
         self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/nodes")
         self.assertEqual(json.loads(calls[0].content), {"type": "message", "data": {"text": "Hi"}, "position": {"x": 0, "y": 0}})
-        self.assertEqual(out, node)
+        self.assertEqual(out, {**node, "id": ID2, "temp_id": "node_1"})
 
-    def test_flows_update_node_returns_the_node(self) -> None:
-        node = {"_id": ID2, "id": "node_1", "type": "message", "data": {"text": "Bye"}}
+    def test_flows_add_node_sends_name_and_id_and_data_is_optional(self) -> None:
+        node = {"_id": ID2, "id": "welcome", "type": "message", "position": {"x": 1, "y": 2}, "data": {"name": "Welcome"}}
+        sh, calls = make(lambda r: httpx.Response(200, json={"node": node}))
+        out = sh.flows.add_node(ID, type="message", position={"x": 1, "y": 2}, name="Welcome", id="welcome")
+        self.assertEqual(json.loads(calls[0].content), {"type": "message", "position": {"x": 1, "y": 2}, "name": "Welcome", "id": "welcome"})
+        self.assertEqual(out["id"], ID2)
+        self.assertEqual(out["temp_id"], "welcome")
+
+    def test_flows_add_node_accepts_a_bare_step(self) -> None:
+        node = {"_id": ID2, "id": "node_1", "type": "message", "data": {"text": "Hi"}}
+        sh, _ = make(lambda r: httpx.Response(200, json=node))
+        self.assertEqual(sh.flows.add_node(ID, type="message", position={"x": 0, "y": 0}), {**node, "id": ID2, "temp_id": "node_1"})
+
+    def test_flows_update_node_returns_the_stored_step_with_id_set_to_its_database_id(self) -> None:
+        node = {"_id": ID2, "temp_id": "node_1", "type": "message", "data": {"text": "Bye"}}
         sh, calls = make(lambda r: httpx.Response(200, json={"node": node, "updatedAt": "2026-12-11T10:00:00.000Z"}))
         out = sh.flows.update_node(ID, ID2, {"text": "Bye"})
         self.assertEqual(calls[0].method, "PUT")
         self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/nodes/{ID2}")
         self.assertEqual(json.loads(calls[0].content), {"data": {"text": "Bye"}})
-        self.assertEqual(out, node)
+        self.assertEqual(out, {**node, "id": ID2})
 
-    def test_flows_add_edge_returns_the_edge(self) -> None:
-        edge = {"_id": ID2, "source": "a", "target": "b", "type": "custom", "data": {"label": ""}}
+    def test_flows_update_node_returns_the_database_id_when_the_step_has_another_id(self) -> None:
+        sh, _ = make(lambda r: httpx.Response(200, json={"node": {"_id": ID2, "id": "node_1", "type": "message", "data": {}}}))
+        out = sh.flows.update_node(ID, ID2, {})
+        self.assertEqual(out["id"], ID2)
+        self.assertEqual(out["temp_id"], "node_1")
+
+    def test_flows_add_edge_sends_source_id_and_target_id_and_returns_the_edge(self) -> None:
+        edge = {"_id": "edge_1", "id": "edge_1", "source": ID, "target": ID2, "type": "custom", "data": {"label": "Yes", "condition": {"type": "default"}}}
         sh, calls = make(lambda r: httpx.Response(200, json={"edge": edge}))
-        out = sh.flows.add_edge(ID, source="a", target="b")
+        out = sh.flows.add_edge(ID, source_id=ID, target_id=ID2, label="Yes")
         self.assertEqual(calls[0].method, "POST")
         self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/edges")
+        self.assertEqual(json.loads(calls[0].content), {"source_id": ID, "target_id": ID2, "label": "Yes"})
+        self.assertEqual(out, edge)
+
+    def test_flows_add_edge_sends_condition_and_id(self) -> None:
+        sh, calls = make(lambda r: httpx.Response(200, json={"edge": {"_id": "e1", "id": "e1"}}))
+        sh.flows.add_edge(ID, source_id=ID, target_id=ID2, condition={"type": "default"}, id="e1")
+        self.assertEqual(json.loads(calls[0].content), {"source_id": ID, "target_id": ID2, "condition": {"type": "default"}, "id": "e1"})
+
+    def test_flows_add_edge_maps_the_deprecated_names_and_drops_unread_fields(self) -> None:
+        edge = {"_id": ID2, "source": "a", "target": "b", "type": "custom", "data": {"label": ""}}
+        sh, calls = make(lambda r: httpx.Response(200, json={"edge": edge}))
+        with warnings.catch_warnings(record=True) as caught:
+            warnings.simplefilter("always")
+            out = sh.flows.add_edge(ID, source="a", target="b", source_handle="btn_1", target_handle="in", type="custom", data={"x": 1})
+        self.assertEqual(json.loads(calls[0].content), {"source_id": "a", "target_id": "b"})
         self.assertEqual(out, {**edge, "id": ID2})
+        self.assertEqual([w.category for w in caught], [DeprecationWarning, DeprecationWarning])
+
+    def test_flows_add_edge_needs_both_steps(self) -> None:
+        sh, calls = make()
+        with self.assertRaises(ValueError):
+            sh.flows.add_edge(ID, source_id=ID)
+        self.assertEqual(calls, [])
 
     def test_flows_graph_writes_keep_an_answer_without_the_key(self) -> None:
         node = {"id": "node_1", "type": "message", "data": {"text": "Hi"}}
         sh, _ = make(lambda r: httpx.Response(200, json=node))
-        self.assertEqual(sh.flows.add_node(ID, type="message", data={"text": "Hi"}), node)
+        self.assertEqual(sh.flows.add_node(ID, type="message", position={"x": 0, "y": 0}, data={"text": "Hi"}), node)
         sh, _ = make(lambda r: httpx.Response(200, json={"ok": True}))
-        self.assertEqual(sh.flows.add_edge(ID, source="a", target="b"), {"ok": True})
+        self.assertEqual(sh.flows.add_edge(ID, source_id="a", target_id="b"), {"ok": True})
 
     def test_flows_delete_returns_the_answer(self) -> None:
         sh, calls = make(lambda r: httpx.Response(200, json={

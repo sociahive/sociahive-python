@@ -12,12 +12,20 @@ All notable changes to the `sociahive` Python package are listed here. The forma
 - `sociahive.api.ConnectedAccount` lists the fields the API returns: `username`, `name`, `profile_picture_url`, `account_type` and `status` are added; `platform_username`, `is_active` and `created_at` are removed, because the API never returned them. Use `status == "connected"` for `is_active` and `username` for `platform_username`.
 - `sh.flows.add_node()`, `sh.flows.update_node()` and `sh.flows.add_edge()` return the node or edge. They returned the API's `{"node": ...}` or `{"edge": ...}` answer, so `result["id"]` raised `KeyError`. An answer without `node` or `edge` is returned as is. **Breaking** for code that read `["node"]` or `["edge"]` from the result.
 - `sh.flows.delete()` returns the API's answer, `{"success", "message", "flow"}`, with the flow it moved to trash (status `archived`). It returned `None`.
+- `sh.flows.add_edge()` works. It sent `source` and `target`, which the API refuses with HTTP 400; it now sends `source_id` and `target_id`, plus `label`, `condition` and `id` when given. `source=` and `target=` still work as deprecated names and emit a `DeprecationWarning`. It raises `ValueError` without both steps. A connection always leaves the source step's default output.
+- `sh.flows.add_node()` and `sh.flows.update_node()` return the step's database id as `id`, the id `update_node()` and `add_edge()` take, as `sh.flows.get()` already did. `add_node()` returned the id the step was created with, which no route accepts; that id is now in `temp_id`. **Breaking** for code that kept the created-with id from `add_node()`.
 
 ### Added
 
 - `sh.flows.collected_data()` takes the filters `page`, `limit`, `field_type`, `search_term`, `validation_status`, `date_from` and `date_to`.
 - `sh.flows.generate()` takes `locale`, the language the AI writes in.
 - `sh.accounts.list()` and `sh.flows.create()` document the fields the API returns and takes, including `selected_account_id`, `status` and `reconnect_to_publish` on accounts, and `seed_prompt` and `idempotency_key` on a new flow.
+
+### Changed
+
+- `sh.flows.add_node()`: `position=` is required, as the API requires it, and `data=` is optional; `name=` and `id=` can be sent too. **Breaking** for code that left out `position=`; the API refused those calls.
+- `sh.flows.add_edge()`: `source_handle=`, `target_handle=`, `type=` and `data=` are deprecated, emit a `DeprecationWarning` and are no longer sent, because the API never read them. Use `label=` and `condition=`.
+- `sh.flows.update_node()` is documented as what it does: the `data` you send replaces the step's whole `data`, its `name` included.
 
 ## [0.4.0] - 2026-11-07
 
