@@ -161,11 +161,24 @@ class FlowUpdateEnvelope(TypedDict, total=False):
 
 
 class FlowNodeEnvelope(TypedDict, total=False):
+    """POST /flows/{id}/nodes: the step as added."""
     node: Dict[str, Any]
 
 
+class FlowNodeUpdated(TypedDict, total=False):
+    """PUT /flows/{id}/nodes/{nodeId}: the step as stored after the change."""
+    node: Dict[str, Any]
+    updatedAt: str
+
+
 class FlowEdgeEnvelope(TypedDict, total=False):
+    """POST /flows/{id}/edges: the edge as added. GET /flows/{id} lists stored edges with `source_id` and `target_id`."""
     edge: Dict[str, Any]
+
+
+class FlowGraphRemoved(TypedDict, total=False):
+    success: Any
+    removedAt: str
 
 
 class FlowStats(TypedDict, total=False):
@@ -934,6 +947,12 @@ class InboxMessage(TypedDict, total=False):
 class InboxSendError(TypedDict, total=False):
     error: str
     code: str
+
+
+class InboxSendFailed(TypedDict, total=False):
+    error: str
+    code: Literal["send_failed"]
+    data: "InboxMessage"
 
 
 class BulkPostActionRequest(TypedDict, total=False):
