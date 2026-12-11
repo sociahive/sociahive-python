@@ -241,6 +241,51 @@ class ContractTest(unittest.TestCase):
         })
         self.assertEqual(out["pagination"]["pages"], 2)
 
+    def test_flows_add_node_returns_the_node(self) -> None:
+        node = {"_id": ID2, "id": "node_1", "type": "message", "position": {"x": 0, "y": 0}, "data": {"name": "Message Node", "text": "Hi"}}
+        sh, calls = make(lambda r: httpx.Response(200, json={"node": node}))
+        out = sh.flows.add_node(ID, type="message", data={"text": "Hi"}, position={"x": 0, "y": 0})
+        self.assertEqual(calls[0].method, "POST")
+        self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/nodes")
+        self.assertEqual(json.loads(calls[0].content), {"type": "message", "data": {"text": "Hi"}, "position": {"x": 0, "y": 0}})
+        self.assertEqual(out, node)
+
+    def test_flows_update_node_returns_the_node(self) -> None:
+        node = {"_id": ID2, "id": "node_1", "type": "message", "data": {"text": "Bye"}}
+        sh, calls = make(lambda r: httpx.Response(200, json={"node": node, "updatedAt": "2026-12-11T10:00:00.000Z"}))
+        out = sh.flows.update_node(ID, ID2, {"text": "Bye"})
+        self.assertEqual(calls[0].method, "PUT")
+        self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/nodes/{ID2}")
+        self.assertEqual(json.loads(calls[0].content), {"data": {"text": "Bye"}})
+        self.assertEqual(out, node)
+
+    def test_flows_add_edge_returns_the_edge(self) -> None:
+        edge = {"_id": ID2, "source": "a", "target": "b", "type": "custom", "data": {"label": ""}}
+        sh, calls = make(lambda r: httpx.Response(200, json={"edge": edge}))
+        out = sh.flows.add_edge(ID, source="a", target="b")
+        self.assertEqual(calls[0].method, "POST")
+        self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/edges")
+        self.assertEqual(out, {**edge, "id": ID2})
+
+    def test_flows_graph_writes_keep_an_answer_without_the_key(self) -> None:
+        node = {"id": "node_1", "type": "message", "data": {"text": "Hi"}}
+        sh, _ = make(lambda r: httpx.Response(200, json=node))
+        self.assertEqual(sh.flows.add_node(ID, type="message", data={"text": "Hi"}), node)
+        sh, _ = make(lambda r: httpx.Response(200, json={"ok": True}))
+        self.assertEqual(sh.flows.add_edge(ID, source="a", target="b"), {"ok": True})
+
+    def test_flows_delete_returns_the_answer(self) -> None:
+        sh, calls = make(lambda r: httpx.Response(200, json={
+            "success": True, "message": "Flow moved to trash", "flow": {"_id": ID, "status": "archived"},
+        }))
+        out = sh.flows.delete(ID)
+        self.assertEqual(calls[0].method, "DELETE")
+        self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}")
+        self.assertEqual(out, {
+            "success": True, "message": "Flow moved to trash",
+            "flow": {"_id": ID, "id": ID, "status": "archived"},
+        })
+
     def test_bulk_checks_its_input_before_sending(self) -> None:
         sh, calls = make()
         with self.assertRaises(ValueError):

@@ -264,8 +264,15 @@ class _Flows(_Resource):
     def update(self, flow_id: str, **patch: Any) -> dict[str, Any]:
         return self._client._request("PATCH", f"/flows/{flow_id}", json=patch)
 
-    def delete(self, flow_id: str) -> None:
-        self._client._request("DELETE", f"/flows/{flow_id}")
+    def delete(self, flow_id: str) -> dict[str, Any]:
+        """Move the flow to trash (status ``archived``).
+
+        Returns ``{"success": True, "message": str, "flow": {...}}``.
+        """
+        out = self._client._request("DELETE", f"/flows/{flow_id}")
+        if isinstance(out, dict) and isinstance(out.get("flow"), dict):
+            out = {**out, "flow": _normalize_id(out["flow"])}
+        return out
 
     def activate(self, flow_id: str) -> dict[str, Any]:
         return self.update(flow_id, status="published")
@@ -279,16 +286,19 @@ class _Flows(_Resource):
         data: dict[str, Any],
         position: dict[str, float] | None = None,
     ) -> dict[str, Any]:
+        """Add a step to the flow. Returns the node."""
         body: dict[str, Any] = {"type": type, "data": data}
         if position is not None:
             body["position"] = position
-        return self._client._request("POST", f"/flows/{flow_id}/nodes", json=body)
+        # v1 quirk: node and edge writes answer `{"node": ...}` / `{"edge": ...}`; return the object itself.
+        return _unwrap_key(self._client._request_raw("POST", f"/flows/{flow_id}/nodes", json=body), "node")
 
     def update_node(self, flow_id: str, node_id: str, data: dict[str, Any]) -> dict[str, Any]:
-        return self._client._request(
+        """Replace a step's ``data``. Returns the node."""
+        return _unwrap_key(self._client._request_raw(
             "PUT", f"/flows/{flow_id}/nodes/{node_id}",
             json={"data": data},
-        )
+        ), "node")
 
     def add_edge(
         self, flow_id: str, *,
@@ -299,6 +309,7 @@ class _Flows(_Resource):
         type: str | None = None,
         data: dict[str, Any] | None = None,
     ) -> dict[str, Any]:
+        """Connect two steps. Returns the edge."""
         body: dict[str, Any] = {"source": source, "target": target}
         if source_handle is not None:
             body["sourceHandle"] = source_handle
@@ -308,7 +319,7 @@ class _Flows(_Resource):
             body["type"] = type
         if data is not None:
             body["data"] = data
-        return self._client._request("POST", f"/flows/{flow_id}/edges", json=body)
+        return _unwrap_key(self._client._request_raw("POST", f"/flows/{flow_id}/edges", json=body), "edge")
 
     def stats(self, flow_id: str) -> dict[str, Any]:
         return self._client._request("GET", f"/flows/{flow_id}/stats")
@@ -498,12 +509,22 @@ class SociaHive:
         params: dict[str, Any] | None = None,
         json: Any = None,
     ) -> Any:
+        return _unwrap_envelope(self._request_raw(method, path, params=params, json=json))
+
+    def _request_raw(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+    ) -> Any:
+        """Like ``_request`` but returns the parsed body as sent, ``data`` included."""
         resp = self._send(method, path, params=params, json=json)
         try:
-            body = resp.json() if resp.text else None
+            return resp.json() if resp.text else None
         except ValueError:
-            body = resp.text
-        return _unwrap_envelope(body)
+            return resp.text
 
     def _request_text(
         self,
@@ -581,6 +602,16 @@ def _unwrap_envelope(body: Any) -> Any:
     if isinstance(body, dict):
         return _normalize_id(body)
     return body
+
+
+def _unwrap_key(body: Any, key: str) -> Any:
+    """``{"node": {...}}`` → the node, for answers that name the one object they
+    carry. A body without ``key`` stays whole. Unlike ``_unwrap_envelope``, the
+    object's own ``data`` is kept.
+    """
+    if isinstance(body, dict) and isinstance(body.get(key), dict):
+        return _normalize_id(body[key])
+    return _normalize_id(body)
 
 
 def _with_pending_flag(flow: Any) -> Any:

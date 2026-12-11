@@ -10,6 +10,8 @@ All notable changes to the `sociahive` Python package are listed here. The forma
 
 - `sh.flows.generate()` works. It sent `description`, which the API refuses with HTTP 400, and expected a JSON flow, but the API answers with an event stream. It now sends `prompt`, reads the stream and returns the saved flow as `{"id", "name", "text"}` (`text` is what the AI said while it built the flow). Read the steps with `sh.flows.get(flow_id)`. It raises `SociaHiveError` with the stream's `code` when the AI reports an error, and with `code == "no_flow"` when the stream ends without a flow. It waits up to two minutes; pass `timeout=` (seconds) to change that. `description=` still works as the deprecated name of `prompt=` and emits a `DeprecationWarning`.
 - `sociahive.api.ConnectedAccount` lists the fields the API returns: `username`, `name`, `profile_picture_url`, `account_type` and `status` are added; `platform_username`, `is_active` and `created_at` are removed, because the API never returned them. Use `status == "connected"` for `is_active` and `username` for `platform_username`.
+- `sh.flows.add_node()`, `sh.flows.update_node()` and `sh.flows.add_edge()` return the node or edge. They returned the API's `{"node": ...}` or `{"edge": ...}` answer, so `result["id"]` raised `KeyError`. An answer without `node` or `edge` is returned as is. **Breaking** for code that read `["node"]` or `["edge"]` from the result.
+- `sh.flows.delete()` returns the API's answer, `{"success", "message", "flow"}`, with the flow it moved to trash (status `archived`). It returned `None`.
 
 ### Added
 
