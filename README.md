@@ -79,6 +79,29 @@ with SociaHive(api_key="sk_...") as sh:
 
 Outside a `with` block, call `sh.close()` when you're done.
 
+## Generate a flow with AI
+
+`sh.flows.generate` has AI build a flow from a plain description and saves it as a draft on the account. It returns once the flow is saved, with its `id` and `name`:
+
+```python
+account = sh.accounts.list()["data"][0]
+flow = sh.flows.generate(
+    prompt='When someone comments "price" on a reel, send them the price list in a DM',
+    account_id=account["id"],
+    platform_user_id=account["platform_user_id"],
+)
+steps = sh.flows.get(flow["id"])["nodes"]
+```
+
+It waits up to two minutes (`timeout=` in seconds to change that). When the AI ends without a flow it raises `SociaHiveError` with `code == "no_flow"`, and the message holds what the AI said.
+
+`sh.flows.collected_data` pages through the answers a flow's data collection steps gathered:
+
+```python
+page = sh.flows.collected_data(flow["id"], field_type="email", limit=100)
+print(page["pagination"]["total"], "emails")
+```
+
 ## Error handling
 
 ```python

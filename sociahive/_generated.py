@@ -15,10 +15,12 @@ class ConnectedAccount(TypedDict, total=False):
     id: str
     platform: str
     platform_user_id: str
-    platform_username: str
+    username: str
+    name: str
     display_name: str
-    is_active: bool
-    created_at: str
+    profile_picture_url: str
+    account_type: str
+    status: str
     text_limit: int
     reconnect_to_publish: bool
 
@@ -206,6 +208,20 @@ class CreateFlowRequest(TypedDict, total=False):
     platform_user_id: str
     platform: str
     trigger: Dict[str, Any]
+    seed_prompt: str
+    idempotency_key: str
+
+
+class FlowTemplateSummary(TypedDict, total=False):
+    id: str
+    name: str
+    description: str
+    icon: str
+    category: str
+    trigger_type: str
+    featured: bool
+    steps: List[Dict[str, Any]]
+    default_inputs: Dict[str, Any]
 
 
 class FlowPendingChanges(TypedDict, total=False):
@@ -247,6 +263,46 @@ class ContentInsights(TypedDict, total=False):
     top_posts: List[Dict[str, Any]]
     bottom_posts: List[Dict[str, Any]]
     rationales: List[str]
+
+
+class CreateBroadcastRequest(TypedDict, total=False):
+    name: str
+    channel: Literal["instagram", "messenger", "whatsapp"]
+    message: str
+    audience: "BroadcastAudience"
+    scheduled_at: str
+
+
+class UpdateBroadcastRequest(TypedDict, total=False):
+    """Edits apply only while the broadcast is a draft or scheduled."""
+    action: Literal["send", "cancel"]
+    name: str
+    message: str
+    audience: "BroadcastAudience"
+    scheduled_at: str
+
+
+class SequenceStep(TypedDict, total=False):
+    """One step. A draft may hold incomplete steps; turning the sequence on checks that each step is complete."""
+    step_id: str
+    order: int
+    type: Literal["message", "delay", "action"]
+    delay_minutes: float
+    message: Dict[str, Any]
+    action: Dict[str, Any]
+
+
+class CreateSequenceRequest(TypedDict, total=False):
+    name: str
+    description: str
+    steps: List["SequenceStep"]
+
+
+class UpdateSequenceRequest(TypedDict, total=False):
+    name: str
+    description: str
+    status: Literal["draft", "active", "paused"]
+    steps: List["SequenceStep"]
 
 
 class Webhook(TypedDict, total=False):
@@ -833,6 +889,53 @@ class CommentsInboxItem(TypedDict, total=False):
     unread: bool
 
 
+class InboxConversation(TypedDict, total=False):
+    _id: str
+    contact_id: str
+    account_id: str
+    platform: str
+    platform_user_id: str
+    status: str
+    last_message_at: str
+    last_message_preview: str
+    unread_count: int
+    last_sender_type: str
+    support: Dict[str, Any]
+    messaging_window: Dict[str, Any]
+    contact: Dict[str, Any]
+
+
+class InboxConversationPage(TypedDict, total=False):
+    data: List["InboxConversation"]
+    agents: Dict[str, str]
+    counts: Dict[str, Any]
+    total: int
+    page: int
+    pageSize: int
+    asOf: Union[str, None]
+    hasMore: bool
+
+
+class InboxMessage(TypedDict, total=False):
+    _id: str
+    sessionId: str
+    contactId: str
+    accountId: str
+    platform: str
+    direction: str
+    messageType: str
+    content: Dict[str, Any]
+    senderType: str
+    status: str
+    createdAt: str
+    sender: Dict[str, Any]
+
+
+class InboxSendError(TypedDict, total=False):
+    error: str
+    code: str
+
+
 class BulkPostActionRequest(TypedDict, total=False):
     action: Literal["schedule", "delete", "update_status"]
     post_ids: List[str]
@@ -938,6 +1041,7 @@ class PlatformDestinationList(TypedDict, total=False):
 
 
 # Non-object schemas. Refs are quoted so these can name classes defined above in any order.
+BroadcastAudience = Dict[str, Any]
 WebhookEvent = Literal["message.received", "comment.received", "flow.triggered", "flow.completed", "flow.error", "post.published", "post.failed", "post.review_decision", "post.plug_fired", "account.disconnected", "whatsapp.template_status"]
 WebhookIntegrationType = Literal["webhook", "custom", "n8n", "make", "zapier"]
 RssFeedTemplate = Union[Dict[str, Any], None]

@@ -4,6 +4,19 @@ All notable changes to the `sociahive` Python package are listed here. The forma
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-11
+
+### Fixed
+
+- `sh.flows.generate()` works. It sent `description`, which the API refuses with HTTP 400, and expected a JSON flow, but the API answers with an event stream. It now sends `prompt`, reads the stream and returns the saved flow as `{"id", "name", "text"}` (`text` is what the AI said while it built the flow). Read the steps with `sh.flows.get(flow_id)`. It raises `SociaHiveError` with the stream's `code` when the AI reports an error, and with `code == "no_flow"` when the stream ends without a flow. It waits up to two minutes; pass `timeout=` (seconds) to change that. `description=` still works as the deprecated name of `prompt=` and emits a `DeprecationWarning`.
+- `sociahive.api.ConnectedAccount` lists the fields the API returns: `username`, `name`, `profile_picture_url`, `account_type` and `status` are added; `platform_username`, `is_active` and `created_at` are removed, because the API never returned them. Use `status == "connected"` for `is_active` and `username` for `platform_username`.
+
+### Added
+
+- `sh.flows.collected_data()` takes the filters `page`, `limit`, `field_type`, `search_term`, `validation_status`, `date_from` and `date_to`.
+- `sh.flows.generate()` takes `locale`, the language the AI writes in.
+- `sh.accounts.list()` and `sh.flows.create()` document the fields the API returns and takes, including `selected_account_id`, `status` and `reconnect_to_publish` on accounts, and `seed_prompt` and `idempotency_key` on a new flow.
+
 ## [0.4.0] - 2026-11-07
 
 ### Added
@@ -70,3 +83,5 @@ First release on PyPI.
 [0.1.0]: https://pypi.org/project/sociahive/0.1.0/
 [0.2.0]: https://pypi.org/project/sociahive/0.2.0/
 [0.3.0]: https://pypi.org/project/sociahive/0.3.0/
+[0.4.0]: https://pypi.org/project/sociahive/0.4.0/
+[0.5.0]: https://pypi.org/project/sociahive/0.5.0/

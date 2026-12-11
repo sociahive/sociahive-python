@@ -11,10 +11,12 @@ Auth: pass exactly one of ``api_key`` (long-lived) or ``oauth_token`` (per-user 
 
 from __future__ import annotations
 
+import warnings
 from typing import Any, Iterable, Literal, Sequence
 
 import httpx
 
+from ._flow_generate import flow_from_stream
 from .errors import SociaHiveError
 from .resources import (
     Approvals,
@@ -34,6 +36,8 @@ from .resources import (
 
 DEFAULT_BASE_URL = "https://www.sociahive.com/api/v1"
 DEFAULT_TIMEOUT = 30.0
+# flows.generate waits for the AI to build and save the flow, which takes longer than a plain request.
+GENERATE_TIMEOUT = 120.0
 
 # Platform ids are plain strings: the public spec lists only public platforms,
 # and a new platform must not need an SDK release.
@@ -49,6 +53,13 @@ class _Resource:
 
 class _Accounts(_Resource):
     def list(self, *, platform: Platform | None = None) -> dict[str, Any]:
+        """Your connected accounts: ``{"data": [...], "selected_account_id": ...}``.
+
+        Each account has ``id``, ``platform``, ``platform_user_id`` and
+        ``status``, and when known ``username``, ``name``, ``display_name``,
+        ``profile_picture_url``, ``account_type``, ``text_limit`` and
+        ``reconnect_to_publish``. Disconnected accounts are not listed.
+        """
         return self._client._request(
             "GET", "/connected-accounts",
             params={"platform": platform} if platform else None,
@@ -244,6 +255,10 @@ class _Flows(_Resource):
         )
 
     def create(self, **kwargs: Any) -> dict[str, Any]:
+        """Create a draft flow: ``name``, ``account_id``, ``platform_user_id`` and
+        optionally ``description``, ``platform``, ``trigger``, ``seed_prompt``
+        (the steps are built from it in the background) and ``idempotency_key``.
+        """
         return self._client._request("POST", "/flows", json=kwargs)
 
     def update(self, flow_id: str, **patch: Any) -> dict[str, Any]:
@@ -298,24 +313,65 @@ class _Flows(_Resource):
     def stats(self, flow_id: str) -> dict[str, Any]:
         return self._client._request("GET", f"/flows/{flow_id}/stats")
 
-    def collected_data(self, flow_id: str) -> dict[str, Any]:
-        return self._client._request("GET", f"/flows/{flow_id}/collected-data")
+    def collected_data(
+        self, flow_id: str, *,
+        page: int | None = None,
+        limit: int | None = None,
+        field_type: str | None = None,
+        search_term: str | None = None,
+        validation_status: Literal["valid", "invalid"] | None = None,
+        date_from: str | None = None,
+        date_to: str | None = None,
+    ) -> dict[str, Any]:
+        """Answers the flow's data collection steps gathered, newest first:
+        ``{"data", "pagination": {"page", "limit", "total", "pages"}, "filters"}``.
+        ``limit`` reads up to 100 a page.
+        """
+        return self._client._request("GET", f"/flows/{flow_id}/collected-data", params={
+            "page": page,
+            "limit": limit,
+            "fieldType": field_type,
+            "searchTerm": search_term,
+            "validationStatus": validation_status,
+            "dateFrom": date_from,
+            "dateTo": date_to,
+        })
 
     def generate(
         self, *,
-        description: str,
+        prompt: str | None = None,
         account_id: str,
         platform_user_id: str,
         platform: Platform | None = None,
+        locale: str | None = None,
+        description: str | None = None,
+        timeout: float = GENERATE_TIMEOUT,
     ) -> dict[str, Any]:
+        """AI builds a flow from ``prompt`` and saves it as a draft on the account.
+
+        Returns ``{"id", "name", "text"}`` once the flow is saved (``text`` is
+        what the AI said); read the steps with :meth:`get`. Raises
+        ``SociaHiveError`` when the AI reports an error, or with
+        ``code == "no_flow"`` when it ends without a flow. ``description`` is
+        the old name of ``prompt`` and is sent as ``prompt``. Waits up to
+        ``timeout`` seconds (two minutes by default).
+        """
+        if prompt is None and description is not None:
+            warnings.warn("flows.generate(description=...) is deprecated; use prompt=...", DeprecationWarning, stacklevel=2)
+            prompt = description
+        if not isinstance(prompt, str) or not prompt.strip():
+            raise ValueError("flows.generate needs a prompt")
         body: dict[str, Any] = {
-            "description": description,
+            "prompt": prompt,
             "account_id": account_id,
             "platform_user_id": platform_user_id,
         }
         if platform is not None:
             body["platform"] = platform
-        return self._client._request("POST", "/flows/generate", json=body)
+        if locale is not None:
+            body["locale"] = locale
+        text = self._client._request_text("POST", "/flows/generate", json=body, timeout=timeout)
+        return flow_from_stream(text)
 
 
 class _Analytics(_Resource):
@@ -442,13 +498,43 @@ class SociaHive:
         params: dict[str, Any] | None = None,
         json: Any = None,
     ) -> Any:
+        resp = self._send(method, path, params=params, json=json)
+        try:
+            body = resp.json() if resp.text else None
+        except ValueError:
+            body = resp.text
+        return _unwrap_envelope(body)
+
+    def _request_text(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: Any = None,
+        timeout: float | None = None,
+    ) -> str:
+        """Like ``_request`` but returns the body as text, for answers that are
+        not JSON (the event stream of ``POST /flows/generate``)."""
+        return self._send(method, path, json=json, timeout=timeout).text
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        params: dict[str, Any] | None = None,
+        json: Any = None,
+        timeout: float | None = None,
+    ) -> httpx.Response:
+        """Send a request; raise ``SociaHiveError`` on a network error or a non-2xx answer."""
         # Drop None query params so they don't render as "key="
         clean_params = (
             {k: v for k, v in params.items() if v is not None}
             if params else None
         )
+        extra: dict[str, Any] = {"timeout": timeout} if timeout is not None else {}
         try:
-            resp = self._http.request(method, path, params=clean_params, json=json)
+            resp = self._http.request(method, path, params=clean_params, json=json, **extra)
         except httpx.TimeoutException as exc:
             raise SociaHiveError(
                 f"Request timed out: {exc}", status=0, code="timeout",
@@ -458,12 +544,11 @@ class SociaHive:
                 f"Network error: {exc}", status=0, code="network_error",
             ) from exc
 
-        try:
-            body = resp.json() if resp.text else None
-        except ValueError:
-            body = resp.text
-
         if not resp.is_success:
+            try:
+                body = resp.json() if resp.text else None
+            except ValueError:
+                body = resp.text
             err = body if isinstance(body, dict) else {"error": body}
             retry_after: float | None = None
             try:
@@ -478,7 +563,7 @@ class SociaHive:
                 code=err.get("code") or err.get("error"),
                 retry_after=retry_after,
             )
-        return _unwrap_envelope(body)
+        return resp
 
 
 def _unwrap_envelope(body: Any) -> Any:

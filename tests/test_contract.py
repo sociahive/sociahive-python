@@ -230,6 +230,17 @@ class ContractTest(unittest.TestCase):
         self.assertEqual(json.loads(calls[0].content), {})
         self.assertEqual(out, {"discarded": True, "revisionId": ID2})
 
+    def test_flows_collected_data_sends_the_filters(self) -> None:
+        page = {"success": True, "data": [{"_id": ID2, "fieldType": "email"}], "pagination": {"page": 2, "limit": 20, "total": 21, "pages": 2}, "filters": {}}
+        sh, calls = make(lambda r: httpx.Response(200, json=page))
+        out = sh.flows.collected_data(ID, page=2, limit=20, field_type="email", search_term="ana", validation_status="valid", date_from="2027-01-01")
+        self.assertEqual(calls[0].url.path, f"/api/v1/flows/{ID}/collected-data")
+        self.assertEqual(dict(calls[0].url.params), {
+            "page": "2", "limit": "20", "fieldType": "email", "searchTerm": "ana",
+            "validationStatus": "valid", "dateFrom": "2027-01-01",
+        })
+        self.assertEqual(out["pagination"]["pages"], 2)
+
     def test_bulk_checks_its_input_before_sending(self) -> None:
         sh, calls = make()
         with self.assertRaises(ValueError):
@@ -280,6 +291,85 @@ class ContractTest(unittest.TestCase):
         program = re.compile(r"^(GET|POST|PUT|PATCH|DELETE) /(media-library|media/|uploads/|signatures|posting-slots|find-slot|client-invites|rss-feeds|calendar|webhooks|approvals|comments|me/notification-matrix|connected-accounts$|analytics|posts(/bulk|/\{id\}(/(schedule|publish|cancel|duplicate|link-clicks|review-links|plugs))?)?$|flows/\{id\}/pending)")
         covered = {c[0] for c in CASES}
         self.assertEqual([k for k in keys if program.match(k) and k not in covered], [])
+
+
+def sse(*events: dict[str, Any]) -> str:
+    """One server-sent event per dict, the way POST /flows/generate writes them."""
+    return "".join(f"data: {json.dumps(e)}\n\n" for e in events)
+
+
+def stream(text: str, status: int = 200) -> Callable[[httpx.Request], httpx.Response]:
+    return lambda r: httpx.Response(status, text=text, headers={"Content-Type": "text/event-stream"})
+
+
+class FlowGenerateTest(unittest.TestCase):
+    ARGS = {"account_id": ID, "platform_user_id": "17841400000000000"}
+
+    def test_sends_prompt_and_returns_the_saved_flow(self) -> None:
+        sh, calls = make(stream(sse(
+            {"type": "progress", "message": "Reading your request"},
+            {"type": "text", "content": "Here is a flow "},
+            {"type": "text", "content": "for price questions."},
+            {"type": "flow", "id": ID2, "name": "Price replies"},
+            {"type": "done"},
+        )))
+        out = sh.flows.generate(prompt="Reply to price comments", locale="en", **self.ARGS)
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(calls[0].method, "POST")
+        self.assertEqual(calls[0].url.path, "/api/v1/flows/generate")
+        self.assertEqual(json.loads(calls[0].content), {"prompt": "Reply to price comments", "locale": "en", **self.ARGS})
+        self.assertEqual(out, {"id": ID2, "name": "Price replies", "text": "Here is a flow for price questions."})
+
+    def test_description_is_sent_as_prompt(self) -> None:
+        sh, calls = make(stream(sse({"type": "flow", "id": ID2, "name": "Price replies"}, {"type": "done"})))
+        with self.assertWarns(DeprecationWarning):
+            out = sh.flows.generate(description="Reply to price comments", **self.ARGS)
+        self.assertEqual(json.loads(calls[0].content), {"prompt": "Reply to price comments", **self.ARGS})
+        self.assertEqual(out["id"], ID2)
+
+    def test_reads_crlf_and_multi_line_data(self) -> None:
+        raw = 'data: {"type":"progress","message":"x"}\r\n\r\n: keep-alive\r\n\r\ndata: {"type":"flow",\r\ndata: "id":"' + ID2 + '","name":"P"}\r\n\r\ndata: {"type":"done"}'
+        sh, _ = make(stream(raw))
+        self.assertEqual(sh.flows.generate(prompt="p", **self.ARGS)["id"], ID2)
+
+    def test_error_event_raises(self) -> None:
+        sh, _ = make(stream(sse(
+            {"type": "error", "message": "AI credit limit reached. Upgrade your plan or add more credits.", "code": "CREDITS_EXHAUSTED"},
+            {"type": "done"},
+        )))
+        with self.assertRaises(SociaHiveError) as ctx:
+            sh.flows.generate(prompt="p", **self.ARGS)
+        self.assertEqual(ctx.exception.code, "CREDITS_EXHAUSTED")
+        self.assertEqual(str(ctx.exception), "AI credit limit reached. Upgrade your plan or add more credits.")
+        self.assertEqual(ctx.exception.status, 200)
+
+    def test_saved_flow_wins_over_an_earlier_error(self) -> None:
+        sh, _ = make(stream(sse({"type": "error", "message": "Retrying", "code": "RETRY"}, {"type": "flow", "id": ID2, "name": "P"}, {"type": "done"})))
+        self.assertEqual(sh.flows.generate(prompt="p", **self.ARGS)["id"], ID2)
+
+    def test_stream_without_a_flow_raises_no_flow(self) -> None:
+        sh, _ = make(stream(sse({"type": "text", "content": "Which post should this run on?"}, {"type": "done"})))
+        with self.assertRaises(SociaHiveError) as ctx:
+            sh.flows.generate(prompt="p", **self.ARGS)
+        self.assertEqual(ctx.exception.code, "no_flow")
+        self.assertIn("Which post should this run on?", str(ctx.exception))
+        sh, _ = make(stream(""))
+        with self.assertRaises(SociaHiveError) as ctx:
+            sh.flows.generate(prompt="p", **self.ARGS)
+        self.assertEqual(ctx.exception.code, "no_flow")
+
+    def test_non_2xx_raises(self) -> None:
+        sh, _ = make(lambda r: httpx.Response(403, json={"error": "feature_disabled"}))
+        with self.assertRaises(SociaHiveError) as ctx:
+            sh.flows.generate(prompt="p", **self.ARGS)
+        self.assertEqual(ctx.exception.status, 403)
+        self.assertEqual(ctx.exception.code, "feature_disabled")
+
+    def test_needs_a_prompt(self) -> None:
+        sh, calls = make()
+        with self.assertRaises(ValueError):
+            sh.flows.generate(prompt="  ", **self.ARGS)
+        self.assertEqual(calls, [])
 
 
 class WebhookSignatureTest(unittest.TestCase):
