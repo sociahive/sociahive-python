@@ -296,13 +296,16 @@ class UpdateBroadcastRequest(TypedDict, total=False):
 
 
 class SequenceStep(TypedDict, total=False):
-    """One step. A draft may hold incomplete steps; turning the sequence on checks that each step is complete."""
+    """One step. `type` selects which content object applies: `delay` uses `delay_minutes` (at least 1 minute to turn the sequence on); `message` uses `message` (`platform` instagram, messenger or whatsapp, and `text`); `action` uses `action` (`add_tag`, `remove_tag` or `set_attribute` with `value`, written `field=value` for set_attribute); `sms` uses `sms.text`; `email` uses `email.subject` and `email.body_html`; `condition` uses `condition` (`field`, `operator`, `value` for equals, not_equals and contains, `source` tag or custom_field, and `on_no_match` exit or continue). An unknown type or field is a 400. A draft may hold incomplete steps; turning the sequence on checks that each step is complete. `sms` and `email` steps send from your own connected provider, only to contacts who opted in, within your plan's monthly quota, so turning the sequence on needs that provider connected and a plan that includes it."""
     step_id: str
     order: int
-    type: Literal["message", "delay", "action"]
+    type: Literal["message", "delay", "action", "sms", "email", "condition"]
     delay_minutes: float
     message: Dict[str, Any]
     action: Dict[str, Any]
+    sms: Dict[str, Any]
+    email: Dict[str, Any]
+    condition: Dict[str, Any]
 
 
 class CreateSequenceRequest(TypedDict, total=False):

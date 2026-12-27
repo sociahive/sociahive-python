@@ -50,6 +50,7 @@ CASES: list[tuple[str, Callable[[SociaHive], Any], str, dict[str, str], Any]] = 
     ("POST /posts/{id}/schedule", lambda sh: sh.posts.schedule(ID, "2026-11-01T09:00:00Z"), f"/posts/{ID}/schedule", {}, {"scheduled_at": "2026-11-01T09:00:00Z", "timezone": "UTC"}),
     ("POST /posts/{id}/publish", lambda sh: sh.posts.publish(ID), f"/posts/{ID}/publish", {}, None),
     ("POST /posts/{id}/cancel", lambda sh: sh.posts.cancel(ID), f"/posts/{ID}/cancel", {}, None),
+    ("POST /posts/{id}/youtube-thumbnail", lambda sh: sh.posts.set_youtube_thumbnail(ID, "https://cdn.example.com/cover.jpg"), f"/posts/{ID}/youtube-thumbnail", {}, {"thumbnail_url": "https://cdn.example.com/cover.jpg"}),
     ("POST /posts/bulk", lambda sh: sh.posts.bulk("schedule", [ID, ID2], scheduled_for="2026-11-01T09:00:00Z"), "/posts/bulk", {}, {"action": "schedule", "post_ids": [ID, ID2], "scheduled_for": "2026-11-01T09:00:00Z"}),
     ("POST /posts/{id}/duplicate", lambda sh: sh.calendar.duplicate(ID), f"/posts/{ID}/duplicate", {}, None),
     ("GET /calendar", lambda sh: sh.calendar.month(year=2026, month=11), "/calendar", {"year": "2026", "month": "11"}, None),

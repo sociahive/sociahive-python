@@ -130,6 +130,20 @@ class _Posts(_Resource):
         """Copy a post as a new draft."""
         return self._client._request("POST", f"/posts/{post_id}/duplicate")
 
+    def set_youtube_thumbnail(
+        self, post_id: str, thumbnail_url: str, *, account_id: str | None = None
+    ) -> dict[str, Any]:
+        """Set a new custom thumbnail on the YouTube video or Short a post
+        already published. ``thumbnail_url`` is an https image URL;
+        ``account_id`` picks one channel when the post went to several.
+        Returns ``{"updated": [{"account_id", "video_id"}]}``. For a post that
+        is not live yet, set the ``yt_thumbnail_url`` option on the post.
+        """
+        body: dict[str, Any] = {"thumbnail_url": thumbnail_url}
+        if account_id is not None:
+            body["account_id"] = account_id
+        return self._client._request("POST", f"/posts/{post_id}/youtube-thumbnail", json=body)
+
     def bulk(
         self,
         action: Literal["schedule", "delete", "update_status"],

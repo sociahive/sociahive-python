@@ -164,7 +164,7 @@ sh.flows.discard_changes(flow_id, expected_rev=changes["rev"])
 | Resource | Methods |
 |---|---|
 | `sh.accounts` | `list` |
-| `sh.posts` | `list`, `get`, `create`, `update`, `delete`, `schedule`, `publish`, `cancel`, `bulk`, `duplicate` |
+| `sh.posts` | `list`, `get`, `create`, `update`, `delete`, `schedule`, `publish`, `cancel`, `bulk`, `duplicate`, `set_youtube_thumbnail` |
 | `sh.media` | `list` (media library), `upload` (presign, PUT and verify in one call), `presign`, `verify`, `upload_from_url`, `generate_image`, `image_allowance` |
 | `sh.signatures` | `list`, `create`, `update`, `delete` |
 | `sh.posting_slots` | `list`, `create`, `update`, `delete`, `occurrences`, `find_slot` |
