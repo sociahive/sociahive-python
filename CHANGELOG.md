@@ -4,6 +4,16 @@ All notable changes to the `sociahive` Python package are listed here. The forma
 
 ## [Unreleased]
 
+## [0.6.0] - 2026-12-27
+
+### Added
+
+- `sh.posts.set_youtube_thumbnail(post_id, thumbnail_url, account_id=None)` sets a new custom thumbnail on the YouTube video or Short a post already published. It returns `{"updated": [...]}`, the channels and videos that were changed. It raises `SociaHiveError` with `code == "NOT_PUBLISHED"` when the video is not live yet (set the `yt_thumbnail_url` option on the post instead), `"VIDEO_PROCESSING"` while YouTube is still processing the video, and `"THUMBNAIL_NOT_SET"` with YouTube's reason when YouTube refuses the image. Up to 20 thumbnail changes a day.
+
+### Changed
+
+- Types regenerated from the API's OpenAPI document: sequence steps list every step type (`message`, `delay`, `action`, `sms`, `email`, `condition`).
+
 ## [0.5.0] - 2026-12-12
 
 ### Fixed
