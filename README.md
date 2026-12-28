@@ -177,7 +177,8 @@ sh.flows.discard_changes(flow_id, expected_rev=changes["rev"])
 | `sh.webhooks` | `list`, `create`, `update`, `delete` |
 | `sh.approvals` | `list`, `get`, `approve`, `request_changes`, `undo` |
 | `sh.comments` | `list`, `add`, `resolve`, `inbox`, `mark_seen` |
-| `sh.youtube` | `videos`, `update_video`, `playlists`, `add_to_playlist`: videos and playlists already on a YouTube channel |
+| `sh.youtube` | `videos`, `update_video`, `playlists`, `add_to_playlist`, `comments`, `moderate_comments`, `set_captions`: what is already on a YouTube channel |
+| `sh.facebook` | `posts`, `update_post`, `delete_post`, `comments`, `moderate_comments`, `reply_to_comment`: what is already on a Facebook Page |
 | `sh.notifications` | `matrix`, `update_matrix`, `mute_client`, `unmute_client` |
 | `sh.flows` | `list`, `get`, `create`, `update`, `delete`, `activate`, `deactivate`, `add_node`, `update_node`, `add_edge`, `stats`, `collected_data`, `generate`, `pending`, `publish_changes`, `discard_changes` |
 | `sh.analytics` | `get`, `export`, `content_insights` |

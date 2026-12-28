@@ -31,6 +31,7 @@ from .resources import (
     ReviewLinks,
     RssFeeds,
     Signatures,
+    Facebook,
     Webhooks,
     YouTube,
 )
@@ -518,6 +519,7 @@ class SociaHive:
         self.approvals = Approvals(self)
         self.comments = Comments(self)
         self.youtube = YouTube(self)
+        self.facebook = Facebook(self)
         self.notifications = Notifications(self)
 
     def close(self) -> None:

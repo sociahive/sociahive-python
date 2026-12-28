@@ -988,6 +988,43 @@ class YouTubePlaylist(TypedDict, total=False):
     video_count: int
 
 
+class YouTubeComment(TypedDict, total=False):
+    comment_id: str
+    parent_id: str
+    video_id: str
+    author: str
+    own: bool
+    text: str
+    status: Literal["published", "held"]
+    published_at: str
+    like_count: int
+    reply_count: int
+
+
+class FacebookPost(TypedDict, total=False):
+    post_id: str
+    text: str
+    title: str
+    url: str
+    published_at: str
+    media_type: str
+    image_url: str
+
+
+class FacebookComment(TypedDict, total=False):
+    comment_id: str
+    parent_id: str
+    author: str
+    own: bool
+    text: str
+    hidden: bool
+    can_hide: bool
+    can_delete: bool
+    published_at: str
+    like_count: int
+    reply_count: int
+
+
 class BulkPostActionRequest(TypedDict, total=False):
     action: Literal["schedule", "delete", "update_status"]
     post_ids: List[str]
@@ -1109,6 +1146,37 @@ class AddToYouTubePlaylistRequest(TypedDict, total=False):
     playlist_id: str
     playlist_title: str
     privacy: Literal["public", "unlisted", "private"]
+
+
+class ModerateYouTubeCommentsRequest(TypedDict, total=False):
+    account_id: str
+    comment_ids: List[str]
+    action: Literal["hold", "publish", "reject", "delete"]
+
+
+class SetYouTubeCaptionsRequest(TypedDict, total=False):
+    account_id: str
+    captions_url: str
+    language: str
+    name: str
+    replace: bool
+
+
+class UpdateFacebookPostRequest(TypedDict, total=False):
+    account_id: str
+    text: str
+    title: str
+
+
+class ModerateFacebookCommentsRequest(TypedDict, total=False):
+    account_id: str
+    comment_ids: List[str]
+    action: Literal["hide", "unhide", "delete"]
+
+
+class ReplyToFacebookCommentRequest(TypedDict, total=False):
+    account_id: str
+    text: str
 
 
 # Non-object schemas. Refs are quoted so these can name classes defined above in any order.
