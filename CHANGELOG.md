@@ -4,6 +4,17 @@ All notable changes to the `sociahive` Python package are listed here. The forma
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-28
+
+### Added
+
+- `sh.youtube.videos()`, `sh.youtube.update_video(video_id, ...)`, `sh.youtube.playlists()` and `sh.youtube.add_to_playlist(video_id, ...)` manage what is already on a connected YouTube channel, including videos that were not posted through SociaHive. `update_video` changes the title, description, tags, category, privacy, embedding or license, and only the fields you pass. `add_to_playlist` takes `playlist_id` or `playlist_title`; a title no playlist has creates it. Up to 30 edits and 50 playlist additions a day.
+- Post options for YouTube targets, in the target's `metadata`: `yt_playlist`, `yt_notify_subscribers`, `yt_embeddable` and `yt_license`.
+
+### Changed
+
+- A video's `cover_url` is also sent to Facebook video posts.
+
 ## [0.6.0] - 2026-12-27
 
 ### Added

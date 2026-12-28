@@ -32,6 +32,7 @@ from .resources import (
     RssFeeds,
     Signatures,
     Webhooks,
+    YouTube,
 )
 
 DEFAULT_BASE_URL = "https://www.sociahive.com/api/v1"
@@ -516,6 +517,7 @@ class SociaHive:
         self.webhooks = Webhooks(self)
         self.approvals = Approvals(self)
         self.comments = Comments(self)
+        self.youtube = YouTube(self)
         self.notifications = Notifications(self)
 
     def close(self) -> None:

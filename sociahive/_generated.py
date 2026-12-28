@@ -958,6 +958,36 @@ class InboxSendFailed(TypedDict, total=False):
     data: "InboxMessage"
 
 
+class YouTubeVideoSummary(TypedDict, total=False):
+    video_id: str
+    title: str
+    url: str
+    thumbnail_url: str
+    published_at: str
+    privacy: Literal["public", "unlisted", "private"]
+
+
+class YouTubeVideo(TypedDict, total=False):
+    account_id: str
+    video_id: str
+    url: str
+    title: str
+    description: str
+    tags: List[str]
+    category_id: str
+    privacy: Literal["public", "unlisted", "private"]
+    embeddable: bool
+    license: Literal["youtube", "creativeCommon"]
+
+
+class YouTubePlaylist(TypedDict, total=False):
+    playlist_id: str
+    title: str
+    url: str
+    privacy: Literal["public", "unlisted", "private"]
+    video_count: int
+
+
 class BulkPostActionRequest(TypedDict, total=False):
     action: Literal["schedule", "delete", "update_status"]
     post_ids: List[str]
@@ -1060,6 +1090,25 @@ class UpdateRssFeedRequest(TypedDict, total=False):
 class PlatformDestinationList(TypedDict, total=False):
     mode: Literal["list", "manual"]
     destinations: List["PlatformDestination"]
+
+
+class UpdateYouTubeVideoRequest(TypedDict, total=False):
+    account_id: str
+    title: str
+    description: str
+    tags: List[str]
+    category_id: str
+    privacy: Literal["public", "unlisted", "private"]
+    embeddable: bool
+    license: Literal["youtube", "creativeCommon"]
+
+
+class AddToYouTubePlaylistRequest(TypedDict, total=False):
+    account_id: str
+    video_id: str
+    playlist_id: str
+    playlist_title: str
+    privacy: Literal["public", "unlisted", "private"]
 
 
 # Non-object schemas. Refs are quoted so these can name classes defined above in any order.
