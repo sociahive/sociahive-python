@@ -316,7 +316,7 @@ class Comments(_Base):
 
 
 class YouTube(_Base):
-    """Videos and playlists already on a connected YouTube channel, whether or
+    """Videos, playlists, comments and captions on a YouTube channel, whether or
     not SociaHive posted them. ``account_id`` may be left out when one YouTube
     channel is connected."""
 
@@ -372,6 +372,91 @@ class YouTube(_Base):
             "playlist_title": playlist_title,
             "privacy": privacy,
         }))
+
+    def comments(
+        self, *,
+        account_id: str | None = None,
+        video_id: str | None = None,
+        status: Literal["published", "held"] | None = None,
+        limit: int | None = None,
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Comments on the channel or one video, newest first. ``status="held"`` returns the ones waiting for review."""
+        return self._data("GET", "/youtube/comments", params={
+            "account_id": account_id, "video_id": video_id, "status": status, "limit": limit, "page_token": page_token,
+        })
+
+    def moderate_comments(
+        self, comment_ids: Iterable[str], action: Literal["hold", "publish", "reject", "delete"], *,
+        account_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Up to 50 comments at once. A rejected comment cannot be published again."""
+        return self._data("POST", "/youtube/comments/moderate", json=_drop_none({
+            "account_id": account_id, "comment_ids": [*comment_ids], "action": action,
+        }))
+
+    def set_captions(
+        self, video_id: str, captions_url: str, language: str, *,
+        name: str | None = None,
+        replace: bool | None = None,
+        account_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Captions from an .srt or .vtt link. ``replace=True`` replaces the ones the video has in that language."""
+        return self._data("POST", f"/youtube/videos/{_seg(video_id)}/captions", json=_drop_none({
+            "account_id": account_id, "captions_url": captions_url, "language": language, "name": name, "replace": replace,
+        }))
+
+
+class Facebook(_Base):
+    """Posts on a connected Facebook Page, whether or not SociaHive published
+    them, and their comments. ``account_id`` may be left out when one Page is
+    connected."""
+
+    def posts(
+        self, *,
+        account_id: str | None = None,
+        limit: int | None = None,
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
+        """The Page's posts, newest first: ``posts``, ``next_page_token``."""
+        return self._data("GET", "/facebook/posts", params={"account_id": account_id, "limit": limit, "page_token": page_token})
+
+    def update_post(
+        self, post_id: str, *,
+        text: str | None = None,
+        title: str | None = None,
+        account_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Edit a published post. Facebook only allows this for posts made through SociaHive. Up to 50 edits a day."""
+        return self._data("PATCH", f"/facebook/posts/{_seg(post_id)}", json=_drop_none({"account_id": account_id, "text": text, "title": title}))
+
+    def delete_post(self, post_id: str, *, account_id: str | None = None) -> dict[str, Any]:
+        """Delete a post from the Page. This cannot be undone."""
+        return self._data("DELETE", f"/facebook/posts/{_seg(post_id)}", params={"account_id": account_id})
+
+    def comments(
+        self, post_id: str, *,
+        account_id: str | None = None,
+        limit: int | None = None,
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
+        """Comments and replies on a post, newest first, hidden ones included."""
+        return self._data("GET", f"/facebook/posts/{_seg(post_id)}/comments", params={
+            "account_id": account_id, "limit": limit, "page_token": page_token,
+        })
+
+    def moderate_comments(
+        self, comment_ids: Iterable[str], action: Literal["hide", "unhide", "delete"], *,
+        account_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Hide, unhide or delete up to 25 comments."""
+        return self._data("POST", "/facebook/comments/moderate", json=_drop_none({
+            "account_id": account_id, "comment_ids": [*comment_ids], "action": action,
+        }))
+
+    def reply_to_comment(self, comment_id: str, text: str, *, account_id: str | None = None) -> dict[str, Any]:
+        """Post a public reply under a comment, as the Page."""
+        return self._data("POST", f"/facebook/comments/{_seg(comment_id)}/reply", json=_drop_none({"account_id": account_id, "text": text}))
 
 
 class Notifications(_Base):
