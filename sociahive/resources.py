@@ -315,6 +315,65 @@ class Comments(_Base):
         return self._data("POST", "/comments/inbox/seen", json=_drop_none({"post_id": post_id, "thread_id": thread_id}))
 
 
+class YouTube(_Base):
+    """Videos and playlists already on a connected YouTube channel, whether or
+    not SociaHive posted them. ``account_id`` may be left out when one YouTube
+    channel is connected."""
+
+    def videos(
+        self, *,
+        account_id: str | None = None,
+        limit: int | None = None,
+        page_token: str | None = None,
+    ) -> dict[str, Any]:
+        """The channel's videos and Shorts, newest first: ``videos``, ``next_page_token``."""
+        return self._data("GET", "/youtube/videos", params={
+            "account_id": account_id, "limit": limit, "page_token": page_token,
+        })
+
+    def update_video(
+        self, video_id: str, *,
+        account_id: str | None = None,
+        title: str | None = None,
+        description: str | None = None,
+        tags: Iterable[str] | None = None,
+        category_id: str | None = None,
+        privacy: Literal["public", "unlisted", "private"] | None = None,
+        embeddable: bool | None = None,
+        license: Literal["youtube", "creativeCommon"] | None = None,
+    ) -> api.YouTubeVideo:
+        """Change the fields you pass; the rest stay as they are. Up to 30 edits a day."""
+        return self._data("PATCH", f"/youtube/videos/{_seg(video_id)}", json=_drop_none({
+            "account_id": account_id,
+            "title": title,
+            "description": description,
+            "tags": None if tags is None else [*tags],
+            "category_id": category_id,
+            "privacy": privacy,
+            "embeddable": embeddable,
+            "license": license,
+        }))
+
+    def playlists(self, *, account_id: str | None = None) -> dict[str, Any]:
+        return self._data("GET", "/youtube/playlists", params={"account_id": account_id})
+
+    def add_to_playlist(
+        self, video_id: str, *,
+        playlist_id: str | None = None,
+        playlist_title: str | None = None,
+        privacy: Literal["public", "unlisted", "private"] | None = None,
+        account_id: str | None = None,
+    ) -> dict[str, Any]:
+        """Add a video to a playlist, by id or title. A title no playlist has creates it."""
+        return self._data("POST", "/youtube/playlists/items", json=_drop_none({
+            "account_id": account_id,
+            "video_id": video_id,
+            "playlist_id": playlist_id,
+            "playlist_title": playlist_title,
+            "privacy": privacy,
+        }))
+
+
 class Notifications(_Base):
     """Which notices reach you on which channel, and muted clients."""
 
